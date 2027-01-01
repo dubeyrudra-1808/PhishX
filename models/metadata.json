@@ -1,0 +1,404 @@
+{
+ "thresholds": {
+  "phishing": 5.000527897313454,
+  "suspicious": 2.501025721201392
+ },
+ "false_alarm_targets": {
+  "phishing": 0.002,
+  "suspicious": 0.02
+ },
+ "trees": 159,
+ "rows": {
+  "train": 645594,
+  "val": 20576,
+  "test": 94582,
+  "fresh": 7846,
+  "final": 88936
+ },
+ "metrics": {
+  "val": {
+   "auc": [
+    0.9277,
+    0.9202,
+    0.9343
+   ],
+   "recall_at_1%_false_alarms": [
+    0.4813,
+    0.451,
+    0.5155
+   ],
+   "phishing_caught": [
+    0.2498,
+    0.23,
+    0.2777
+   ],
+   "phishing_false_alarms": [
+    0.0019,
+    0.0012,
+    0.0027
+   ],
+   "suspicious_caught": [
+    0.5741,
+    0.5485,
+    0.5971
+   ],
+   "suspicious_false_alarms": [
+    0.0199,
+    0.0171,
+    0.0225
+   ]
+  },
+  "test": {
+   "auc": [
+    0.945,
+    0.9432,
+    0.9465
+   ],
+   "recall_at_1%_false_alarms": [
+    0.6246,
+    0.6048,
+    0.6411
+   ],
+   "phishing_caught": [
+    0.3808,
+    0.3749,
+    0.3873
+   ],
+   "phishing_false_alarms": [
+    0.0013,
+    0.0009,
+    0.0016
+   ],
+   "suspicious_caught": [
+    0.6956,
+    0.6897,
+    0.701
+   ],
+   "suspicious_false_alarms": [
+    0.0215,
+    0.0198,
+    0.0233
+   ]
+  },
+  "fresh": {
+   "auc": [
+    0.928,
+    0.9178,
+    0.9357
+   ],
+   "recall_at_1%_false_alarms": [
+    0.5572,
+    0.5152,
+    0.5958
+   ],
+   "phishing_caught": [
+    0.338,
+    0.3166,
+    0.3551
+   ],
+   "phishing_false_alarms": [
+    0.0013,
+    0.0003,
+    0.0026
+   ],
+   "suspicious_caught": [
+    0.6383,
+    0.6035,
+    0.6579
+   ],
+   "suspicious_false_alarms": [
+    0.0209,
+    0.0155,
+    0.0249
+   ]
+  },
+  "final": {
+   "auc": [
+    0.9425,
+    0.9402,
+    0.9448
+   ],
+   "recall_at_1%_false_alarms": [
+    0.6062,
+    0.5838,
+    0.6272
+   ],
+   "phishing_caught": [
+    0.3967,
+    0.3893,
+    0.4038
+   ],
+   "phishing_false_alarms": [
+    0.0014,
+    0.0007,
+    0.0023
+   ],
+   "suspicious_caught": [
+    0.684,
+    0.6774,
+    0.6907
+   ],
+   "suspicious_false_alarms": [
+    0.0207,
+    0.0182,
+    0.023
+   ]
+  },
+  "test, padded paths": {
+   "auc": [
+    0.9145,
+    0.9117,
+    0.9171
+   ],
+   "recall_at_1%_false_alarms": [
+    0.5101,
+    0.495,
+    0.5225
+   ],
+   "phishing_caught": [
+    0.2812,
+    0.2747,
+    0.2868
+   ],
+   "phishing_false_alarms": [
+    0.0012,
+    0.0008,
+    0.0015
+   ],
+   "suspicious_caught": [
+    0.5602,
+    0.5528,
+    0.5677
+   ],
+   "suspicious_false_alarms": [
+    0.0181,
+    0.0165,
+    0.0198
+   ]
+  },
+  "test, new sites": {
+   "auc": [
+    0.941,
+    0.9387,
+    0.9434
+   ],
+   "recall_at_1%_false_alarms": [
+    0.6197,
+    0.6054,
+    0.6365
+   ],
+   "phishing_caught": [
+    0.3923,
+    0.3868,
+    0.3986
+   ],
+   "phishing_false_alarms": [
+    0.0015,
+    0.0011,
+    0.0019
+   ],
+   "suspicious_caught": [
+    0.7038,
+    0.6976,
+    0.7097
+   ],
+   "suspicious_false_alarms": [
+    0.0242,
+    0.0227,
+    0.0262
+   ]
+  },
+  "test, shared hosting": {
+   "auc": [
+    0.9727,
+    0.9709,
+    0.9743
+   ],
+   "recall_at_1%_false_alarms": [
+    0.7713,
+    0.7559,
+    0.7879
+   ],
+   "phishing_caught": [
+    0.5359,
+    0.527,
+    0.5466
+   ],
+   "phishing_false_alarms": [
+    0.0004,
+    0.0001,
+    0.0007
+   ],
+   "suspicious_caught": [
+    0.8383,
+    0.831,
+    0.8451
+   ],
+   "suspicious_false_alarms": [
+    0.0296,
+    0.026,
+    0.0328
+   ]
+  },
+  "test, own domain": {
+   "auc": [
+    0.9318,
+    0.9293,
+    0.9341
+   ],
+   "recall_at_1%_false_alarms": [
+    0.5747,
+    0.5579,
+    0.5905
+   ],
+   "phishing_caught": [
+    0.3178,
+    0.3107,
+    0.3248
+   ],
+   "phishing_false_alarms": [
+    0.0016,
+    0.0012,
+    0.0021
+   ],
+   "suspicious_caught": [
+    0.6377,
+    0.6306,
+    0.6463
+   ],
+   "suspicious_false_alarms": [
+    0.0182,
+    0.0166,
+    0.02
+   ]
+  },
+  "fresh, shared hosting": {
+   "auc": [
+    0.8184,
+    0.7567,
+    0.8709
+   ],
+   "recall_at_1%_false_alarms": [
+    0.3784,
+    0.1229,
+    0.6386
+   ],
+   "phishing_caught": [
+    0.0676,
+    0.0291,
+    0.1047
+   ],
+   "phishing_false_alarms": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "suspicious_caught": [
+    0.3784,
+    0.3115,
+    0.4626
+   ],
+   "suspicious_false_alarms": [
+    0.0203,
+    0.0,
+    0.0517
+   ]
+  },
+  "fresh, own domain": {
+   "auc": [
+    0.9315,
+    0.9227,
+    0.9394
+   ],
+   "recall_at_1%_false_alarms": [
+    0.5666,
+    0.521,
+    0.5972
+   ],
+   "phishing_caught": [
+    0.3486,
+    0.3293,
+    0.3733
+   ],
+   "phishing_false_alarms": [
+    0.0013,
+    0.0001,
+    0.0027
+   ],
+   "suspicious_caught": [
+    0.6485,
+    0.6254,
+    0.6726
+   ],
+   "suspicious_false_alarms": [
+    0.0209,
+    0.0168,
+    0.025
+   ]
+  },
+  "final, shared hosting": {
+   "auc": [
+    0.9483,
+    0.9452,
+    0.9516
+   ],
+   "recall_at_1%_false_alarms": [
+    0.4942,
+    0.4641,
+    0.5359
+   ],
+   "phishing_caught": [
+    0.2612,
+    0.2462,
+    0.2737
+   ],
+   "phishing_false_alarms": [
+    0.0003,
+    0.0,
+    0.0008
+   ],
+   "suspicious_caught": [
+    0.6451,
+    0.6299,
+    0.6563
+   ],
+   "suspicious_false_alarms": [
+    0.0305,
+    0.0255,
+    0.035
+   ]
+  },
+  "final, own domain": {
+   "auc": [
+    0.9432,
+    0.94,
+    0.9467
+   ],
+   "recall_at_1%_false_alarms": [
+    0.6304,
+    0.6052,
+    0.6506
+   ],
+   "phishing_caught": [
+    0.4241,
+    0.4162,
+    0.4329
+   ],
+   "phishing_false_alarms": [
+    0.0017,
+    0.0009,
+    0.0026
+   ],
+   "suspicious_caught": [
+    0.6918,
+    0.6841,
+    0.7005
+   ],
+   "suspicious_false_alarms": [
+    0.0187,
+    0.0161,
+    0.0218
+   ]
+  }
+ }
+}

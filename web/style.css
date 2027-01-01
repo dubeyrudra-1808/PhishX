@@ -1,0 +1,72 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f7f8fa, #14171c);
+  --card: light-dark(#ffffff, #1d2128);
+  --text: light-dark(#1b2129, #e8ebef);
+  --muted: light-dark(#55606e, #a5afbb);
+  --line: light-dark(#7d8896, #6c7785);
+  --accent: light-dark(#1f5fbf, #8ab8ff);
+  --on-accent: light-dark(#ffffff, #10141a);
+  --danger: light-dark(#b3261e, #ff9d94);
+  --warn: light-dark(#8a5200, #f5bf6b);
+  --ok: light-dark(#1d6b3a, #86d6a3);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 1rem/1.55 system-ui, sans-serif;
+}
+
+main { max-width: 42rem; margin: 0 auto; padding: 3rem 1.25rem; }
+h1 { margin: 0; font-size: 2rem; }
+.lead { margin: 0.25rem 0 2rem; color: var(--muted); }
+label { display: block; margin-bottom: 0.4rem; font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+
+input, button { min-height: 2.9rem; border-radius: 0.5rem; font: inherit; }
+input {
+  flex: 1 1 16rem;
+  min-width: 0;
+  padding: 0 0.85rem;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: inherit;
+}
+button {
+  padding: 0 1.3rem;
+  border: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.6; cursor: wait; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+#status { min-height: 1.5rem; }
+
+#result {
+  padding: 1.4rem;
+  border: 1px solid var(--tone);
+  border-radius: 0.75rem;
+  background: var(--card);
+}
+#result[data-verdict="phishing"] { --tone: var(--danger); }
+#result[data-verdict="suspicious"] { --tone: var(--warn); }
+#result[data-verdict="safe"] { --tone: var(--ok); }
+h2 { margin: 0; color: var(--tone); }
+h2:focus { outline: none; }
+h3 { margin: 1.4rem 0 0.4rem; font-size: 1rem; }
+#advice { margin: 0.25rem 0 1rem; }
+.checked { margin: 0; color: var(--muted); }
+code { overflow-wrap: anywhere; }
+ul { margin: 0; padding: 0; list-style: none; }
+li { display: flex; gap: 0.8rem; padding: 0.45rem 0; overflow-wrap: anywhere; }
+li span { flex: 0 0 6.5rem; font-weight: 600; }
+.up { color: var(--danger); }
+.down { color: var(--ok); }
+footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.9rem; }

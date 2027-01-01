@@ -1,0 +1,11 @@
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.env
+desktop.ini
+.DS_Store
+
+# Collected URLs can contain personal data. Rebuild them with python -m phishx.fetch.
+/data/
