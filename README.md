@@ -1,385 +1,146 @@
-# PhishX — AI-powered URL Phishing Detector
+# PhishX
 
-> **PhishX** is an explainable, production-minded project that detects phishing URLs using a hybrid approach:
-> a calibrated LightGBM model trained on engineered URL features (lexical, host, structural) combined with a character-level convolutional neural network (Char‑CNN) exported to ONNX for fast inference.  
-> This README contains everything you need to understand the scientific intuition, data features, model design, and how to run, train, evaluate, and deploy PhishX.
+PhishX reads a link and says whether its address looks like phishing. It never opens the link.
+It runs as a small web page and an HTTP API, and it gives the reasons for every verdict.
 
----
+## Results
 
-## Quick navigation
+The final test uses 88,936 URLs: phishing listed in Phishing.Database (downloaded in January 2027, undated, so some
+links are older), and ordinary pages from a July 2026 Common Crawl. No URL in it appears in another split.
+It was scored twice: once on a frozen design, and again after a code review found ways to evade that design.
+It was never used to choose a model, a feature or a threshold.
 
-- [Overview](#overview)
-- [Why PhishX?](#why-phishx)
-- [High-level architecture](#high-level-architecture)
-- [Core concepts & theory](#core-concepts--theory)
-  - [What is phishing?](#what-is-phishing)
-  - [Why URL-only detection? pros/cons](#why-url-only-detection-proscons)
-  - [Feature families explained](#feature-families-explained)
-  - [Char‑CNN explained (intuition)](#char-cnn-explained-intuition)
-  - [LightGBM & calibration](#lightgbm--calibration)
-  - [Ensembling strategy](#ensembling-strategy)
-  - [Evaluation metrics & practices](#evaluation-metrics--practices)
-- [Project layout (what's in this repo)](#project-layout-whats-in-this-repo)
-- [Installation & environment](#installation--environment)
-- [How to use — quick start](#how-to-use---quick-start)
-  - [Run API (FastAPI)](#run-api-fastapi)
-  - [Use Python inference functions](#use-python-inference-functions)
-  - [Run the Colab / Notebook](#run-the-colab--notebook)
-- [Training from scratch](#training-from-scratch)
-- [Data: where it comes from & how to prepare](#data-where-it-comes-from--how-to-prepare)
-- [Interpreting predictions & explanations](#interpreting-predictions--explanations)
-- [Deployment notes & tips](#deployment-notes--tips)
-- [Troubleshooting & FAQ](#troubleshooting--faq)
-- [Contributing, license, credits](#contributing-license-credits)
+| Verdict | Phishing caught | Ordinary pages wrongly flagged |
+|---|---|---|
+| phishing | 39.7% (38.9 to 40.4) | 0.14% (0.07 to 0.23) |
+| phishing or suspicious | 68.4% (67.7 to 69.1) | 2.07% (1.82 to 2.30) |
 
----
+ROC AUC is 0.943 (0.940 to 0.945). The brackets are 95% intervals from resampling whole sites.
+All splits, and results on and off shared hosting, are in `models/metadata.json`.
 
-## Overview
+**What this means in use.** If 1 link in 1,000 is phishing, about 1 in 5 "phishing" verdicts is right, and about
+1 in 30 when "suspicious" counts too. An address alone is weak evidence. Use PhishX to warn people or to rank links
+for review, not to block links without another check.
 
-PhishX classifies whether a URL is malicious (phishing) or benign (safe) using URL-only signals. It is intended to be:
+### Under attack
 
-- Fast and robust for production inference (ONNX for Char‑CNN; joblib pickles for LightGBM).
-- Explainable: returns feature vectors and per-feature values alongside a final probability.
-- Deployment-friendly: includes a FastAPI server for serving predictions, utilities for feature extraction, and training scripts.
+An attacker can put harmless words in the path. Adding `/garden-recipes/news-archive/garden-recipes/` to every URL in
+the 2025 test set gave this:
 
-Use cases: email scanners, browser extensions (server-side), triage systems, SOC pipelines.
+| Score used | Caught normally (phishing or suspicious) | Caught with padded paths |
+|---|---|---|
+| Whole address only | 71.9% | 0.2% |
+| **Shipped: worse of whole address and host alone** | **69.6%** | **56.0%** |
 
----
+Padding in front of the host is handled too: the model reads the last 64 characters of the host, and a host longer than
+80 characters is never called safe. Other attacks have not been measured.
 
-## Why PhishX?
+### Why not 99.8%?
 
-Phishing remains one of the most effective and persistent cyber threats. Full-page analysis (fetching HTML/JS) yields richer signals but is expensive and risky (drive-by downloads, CORS, scraping complexity). PhishX focuses on **URL-only** inference:
+Version 1 of this project reported 99.8% accuracy. That number did not measure phishing detection:
 
-- **Pros:** fast, inexpensive, privacy-preserving, safe (no remote fetch), suitable for real-time pipelines.
-- **Cons:** may miss phishing pages that rely only on page content or images; URL camouflage can be sophisticated.
+- Every legitimate URL in its data was a bare `https://domain`, and about 98% of phishing URLs had a path, a trailing
+  slash or `http`. The rule "anything that is not a bare https domain is phishing" scored 99.1% on the same test set.
+- 90% of its phishing test URLs shared a registered domain with the training set.
+- It called Wikipedia articles and `https://google.com/` phishing, and `https://paypa1.com` safe.
 
-PhishX mitigates these limitations by combining **hand-engineered features** (which capture suspicious patterns) with a **char-level neural model** that detects subtle string patterns.
+Version 2 changes what is measured:
 
----
+| Problem | Fix |
+|---|---|
+| The URL's form gave the class away | The model sees only host and path. Scheme, `www.`, query and trailing slash are removed |
+| Path depth and hosting gave the class away | Test sets hold the same class ratio at each path depth, on and off shared hosting, and training weights the classes the same way |
+| Random split | Splits follow collection date, and a URL appears in only one split |
+| One popularity list as "legitimate" | Ordinary pages come from PhreshPhish and random Common Crawl blocks |
+| One large site could dominate | At most 20 URLs per site and class, plus the site's home pages |
 
-## High-level architecture
+## Run it
 
-1. **Feature extraction module** (`src/feature_extraction.py`):
-   - Extracts lexical and host-level features from URLs (lengths, token counts, presence of IP, special characters, entropy proxies, TLD, subdomain statistics, percent-encoding, etc.)
-   - Optionally performs lightweight network checks (DNS) — *disabled by default for safety*.
-
-2. **Tabular model**:
-   - LightGBM classifier trained on extracted features.
-   - Post-training probability calibration (e.g., isotonic / sigmoid) for well calibrated outputs.
-
-3. **Character-level model (Char‑CNN)**:
-   - Small ConvNet over character sequences (fixed-length) that learns patterns like brand misspellings, homoglyphs, or concatenations that are hard to capture with rules.
-
-4. **Ensemble & serving** (`app/inference_utils.py`, `app/main.py`):
-   - At inference, both models produce probabilities which are combined with configurable weights (default around `0.6` tabular, `0.4` char).
-   - FastAPI serves a prediction endpoint and returns probability, binary label, and the feature vector for explainability.
-
----
-
-## Core concepts & theory
-
-### What is phishing?
-
-Phishing is a social-engineering attack where an attacker obtains sensitive information by masquerading as a trustworthy entity — often via URLs that imitate legitimate domains.
-
-### Why URL-only detection? pros/cons
-
-(see "Why PhishX?" above)
-
-### Feature families explained
-
-PhishX extracts several families of features. Here are the most important ones with intuition.
-
-1. **Lexical features (URL tokens & structure)**
-   - `length` — very long URLs can indicate obfuscated or encoded payloads.
-   - `count_digits`, `count_hyphens`, `count_params` — unusual counts can be suspicious.
-   - `has_at_symbol` (`@`) — indicates potential redirection.
-   - `percent_encoded_count` — encoded characters frequently used to hide content.
-
-2. **Host features**
-   - `is_ip_host` — direct IP address in host is suspicious.
-   - `tld` and `tld_suspicious` — uncommon or recently-registered TLDs sometimes used.
-   - `subdomain_depth` — many nested subdomains can mask the real host.
-
-3. **Statistical / entropy-like features**
-   - `char_entropy_approx` or `ratio_non_alnum` — high randomness suggests autogenerated domains.
-
-4. **Bag-of-words / token features**
-   - Presence of brand names, login, secure, accounts, update, etc. — certain tokens appear frequently in phishing URLs.
-
-5. **Char-sequence (for Char‑CNN)**
-   - The URL is converted to a fixed-length integer sequence mapped from characters. CNN learns local motifs (e.g., `goog1e`, `paypa1`) that mimic legitimate brands.
-
-### Char‑CNN explained (intuition)
-
-- Operates over characters, not words.
-- Convolutional filters capture n-gram-like patterns at character-level (e.g., `bank`, `b@nk`, `bank-login`), helping catch obfuscations like homoglyphs or insertion of extra tokens.
-- Exporting the trained PyTorch model to ONNX provides low-latency inference in many runtimes.
-
-### LightGBM & calibration
-
-- LightGBM provides strong baseline performance on tabular features.
-- Calibration (isotonic or Platt scaling) ensures probabilities reflect real-world likelihood, which is important when the output is used to make thresholded alerts.
-
-### Ensembling strategy
-
-- Weighted average of calibrated LightGBM probability and Char‑CNN probability:
-  ```
-  p_final = w_lgb * p_lgb + w_char * p_char
-  ```
-- Weights can be tuned on a validation set; defaults are conservative (e.g., 0.6 / 0.4).
-
-### Evaluation metrics & practices
-
-- **ROC-AUC** — overall ranking ability.
-- **Precision / Recall / F1** — critical when you care about false positives (blocking legit URLs) vs false negatives (letting phishing pass).
-- **Precision@k** or **Recall at fixed FPR** — practical for alerting budgets.
-- **Confusion matrix** and **calibration plots** help diagnose miscalibration or class imbalance issues.
-
----
-
-## Project layout (what's in this repo)
-
-```
-phishx_project/              # extracted artifact (source)
-├─ app/
-│  ├─ main.py                # FastAPI app
-│  ├─ inference_utils.py     # model loading, predict_ensemble API
-│  └─ requirements.txt
-├─ src/
-│  ├─ feature_extraction.py  # URL-to-feature pipeline used by training + API
-│  └─ train_models.py        # training & export (LightGBM + Char‑CNN)
-├─ models/                   # trained artifacts (lgb, charcnn.onnx, metadata)
-├─ data/
-│  ├─ raw/                   # raw datasets (not included here)
-│  └─ processed/             # processed features
-├─ notebooks/
-│  └─ AI_Phishing_Detector.ipynb  # analysis & demo notebook
-├─ frontend.html             # small demo frontend
-└─ README.md (original)      # original README (replaced by this file)
-```
-
----
-
-## Installation & environment
-
-**Recommended:** create a virtual environment (venv / conda) and install dependencies from the `app/requirements.txt`.
+Needs Python 3.11 or later.
 
 ```bash
-# create venv
-python -m venv .venv
-source .venv/bin/activate    # Linux / macOS
-# or for Windows: .venv\Scripts\activate
-
-# install requirements (server + common libs)
-pip install -r phishx_project/app/requirements.txt
-# optionally install training deps (pytorch, lightgbm, onnxruntime) if you plan to train:
-pip install lightgbm joblib numpy pandas scikit-learn onnxruntime torch
+pip install -r requirements.lock
+uvicorn phishx.api:app
 ```
 
-> Note: GPU training requires appropriate PyTorch CUDA builds; ONNX export requires `onnx` and `onnxruntime`. The training script tries to export ONNX when available.
-
----
-
-## How to use — quick start
-
-### Run API (FastAPI)
-
-From repository root:
+Open http://127.0.0.1:8000. With Docker: `docker build -t phishx . && docker run -p 8000:8000 phishx`.
 
 ```bash
-cd phishx_project
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+curl http://127.0.0.1:8000/v1/check -H "Content-Type: application/json" -d '{"url": "https://paypa1.com"}'
 ```
 
-**Example `curl` request:**
+The response holds `checked` (the part of the URL the model used), `verdict`, `score` and `reasons`. The score ranks
+links. It is not the probability that a page is phishing. Input that is not a public http(s) URL gets status 422.
+The server does not start without a complete model, so `GET /healthz` also tells you the model is loaded.
+
+The service has no login and no rate limit. Put a reverse proxy in front of it before exposing it to the internet.
+
+## How it works
+
+1. `phishx/urls.py` parses the link the way a browser does. It handles backslashes, user info, hidden IP addresses and
+   international names, and masks email addresses.
+2. A logistic regression scores character patterns of 3 to 5 characters.
+3. LightGBM combines that score with 21 features, such as hyphens, digits, borrowed brand names and shared hosting, and
+   with the site's rank in the Majestic Million.
+4. The whole address and the host alone are both scored, and the worse score counts.
+5. Two thresholds, set on the validation month for 0.2% and 2% false alarms, turn the score into a verdict.
+6. Two rules sit on top, for signs too rare in the training data to learn. An unranked site whose name misspells a known
+   brand is never called safe, and neither is a host longer than 80 characters. Together they match 4 of the
+   44,468 ordinary pages in the final test. The results above are for the model without these rules.
+
+Reasons come from LightGBM's per-prediction contributions, which add up to the raw score.
+
+### What each part adds
+
+Test set from October 2025 on. These rows score the whole address only, so they compare models, not the final service.
+
+| Model | AUC | Recall at 1% false alarms |
+|---|---|---|
+| Character patterns only | 0.937 | 60.5% |
+| Features and popularity, no character patterns | 0.868 | 21.2% |
+| Without popularity | 0.950 | 63.5% |
+| **Full model** | **0.956** | **65.0%** |
+
+A character CNN was tried on the data version before this one. It stopped after 2 of 4 epochs for lack of memory. Alone it
+reached AUC 0.936. Blended with the full model of that version it moved recall from 65.3% to 66.5%, which does not
+justify a second model in production. A full run could do better: `experiments/cnn.py` repeats the trial.
+
+## Limits
+
+- **Phishing on its own domain is hard.** The "phishing" verdict catches 32% of it on the 2025 test set.
+- **Hacked and trusted sites.** A phishing page on a hacked site, or in a Google form, often has an ordinary address.
+- **`pages.dev` and similar.** Common Crawl holds almost no ordinary pages from some platforms, so false alarms there
+  are not measured and are probably higher.
+- **Queries are ignored.** The training source has almost none on legitimate URLs, so they cannot be learned fairly.
+- **Labels are imperfect.** Crawled pages are presumed legitimate. Hosted sites that appear in a phishing source are
+  removed from them, which may make the shared hosting results slightly optimistic.
+- **Popularity is a January 2027 snapshot** applied to URLs from 2024 onwards.
+- **Brand names** cover about 60 mostly Western brands.
+- **Phishing changes.** Retrain and measure again on new data before relying on old numbers.
+
+## Rebuild the model
 
 ```bash
-curl -X POST "http://127.0.0.1:8000/predict" \
-  -H "Content-Type: application/json" \
-  -d '{"url": "http://example.com/login"}'
+pip install -e ".[train,dev]"
+python -m phishx.fetch
+python -m phishx.dataset
+python -m phishx.train --final
+pytest
 ```
 
-**Example response (JSON):**
-```json
-{
-  "url": "http://example.com/login",
-  "is_phishing": false,
-  "probability": 0.031,
-  "features": { "url_length": 18, "count_digits": 0, ... },
-  "produced_feature_vector": [18.0, 0.0, ...],
-  "produced_feature_count": 64,
-  "produced_feature_names": ["url_length","count_digits", ...]
-}
-```
+An 8 GB laptop is enough. The phishing feeds and the Majestic list change daily, so new numbers will differ slightly.
 
-### Use Python inference functions directly
+## Data and licences
 
-```python
-from app.inference_utils import predict_ensemble
-from src.feature_extraction import build_features_for_df
+| Source | Used for | Terms |
+|---|---|---|
+| [PhreshPhish](https://huggingface.co/datasets/phreshphish/phreshphish) | Training, validation, test | CC BY 4.0. Its page also says it "should only be used for anti-phishing research" |
+| [Common Crawl](https://commoncrawl.org/terms-of-use) | Ordinary pages in all splits | Common Crawl terms of use |
+| [Majestic Million](https://majestic.com/reports/majestic-million) | Popularity rank | CC BY 3.0 |
+| [PhishTank](https://phishtank.org) | 2026 development check | PhishTank terms |
+| [Phishing.Database](https://github.com/Phishing-Database/Phishing.Database) | Final test | MIT |
 
-# create a simple DataFrame
-import pandas as pd
-df = pd.DataFrame({"url": ["http://example.com/login", "http://malicious-example.com/bank"]})
-X_tab, char_seqs, feature_names = build_features_for_df(df["url"].tolist(), save=False)
+Collected URLs can contain personal data, so they are not in this repository. Before a commercial launch, ask the
+PhreshPhish authors about their research-only note, or retrain without that source.
 
-# Get probabilities
-probs = predict_ensemble(X_tab, char_seqs)
-print(probs)  # array of probabilities per URL
-```
-
-### Run the Colab / Notebook
-
-Open `notebooks/AI_Phishing_Detector.ipynb` (or the root `AI_Phishing_Detector.ipynb` if present) and run cells. Notebook contains exploratory analysis, training examples and demo inference code.
-
----
-
-## Training from scratch
-
-High-level steps implemented in `src/train_models.py`:
-
-1. Prepare / gather labeled dataset of URLs (phishing vs benign). See Data section below.
-2. Run the feature extraction pipeline to produce tabular features and char sequences.
-3. Train LightGBM on extracted features; validate and calibrate probabilities.
-4. Train a Char‑CNN (PyTorch) on char sequences; export to ONNX if desired.
-5. Save artifacts to `models/`:
-   - `lgb_raw.pkl`, `lgb_calibrated.pkl`, `charcnn.pt`, `charcnn.onnx`, `ensemble_metadata.json`, `test_predictions.csv`
-
-Example:
-
-```bash
-python src/train_models.py --data data/raw/your_dataset.csv --out models/
-```
-
-> The training script includes safe defaults and will skip ONNX export if dependencies are missing.
-
----
-
-## Data: where it comes from & how to prepare
-
-Phishing datasets can come from multiple sources:
-
-- Public datasets: PhishTank, OpenPhish (subject to license), various academic datasets.
-- Crawled benign domains: Common crawl or Alexa top sites (be careful with licensing).
-- Internal telemetry (corporate URLs) — valuable for production performance.
-
-**Important data hygiene notes:**
-
-- Keep train/validation/test splits **time-aware** (simulate real-world release of new malicious domains).
-- Avoid data leakage: if multiple URLs share the same domain, ensure they are not split across train/test incorrectly.
-- Maintain class balance or use appropriate sample weighting and metric selection.
-
-**Minimal input format** (used by `train_models.py` and feature extractor):
-
-CSV with at least columns:
-```
-url,label
-http://example.com,0
-http://malicious.example/phish,1
-```
-`label` should be `1` for phishing/malicious and `0` for benign.
-
----
-
-## Interpreting predictions & explanations
-
-PhishX returns:
-
-- `probability` (0.0–1.0): ensemble probability that the URL is phishing.
-- `is_phishing` (bool): thresholded label (default threshold `0.5`).
-- `features` (dict): numeric feature values that contributed to the tabular model.
-- `produced_feature_names` and `produced_feature_vector`: useful for post-hoc explainers (SHAP, LIME).
-
-**Explainability tips**
-
-- Use per-feature differences between a suspicious URL and a benign baseline to craft human-readable explanations.
-- For automated alerts, consider a two-tier system:
-  - `probability >= 0.9` -> high confidence — auto-block
-  - `0.6 <= probability < 0.9` -> human review
-  - `probability < 0.6` -> monitor/low priority
-
-Adjust thresholds to your operational tolerance for false positives.
-
----
-
-## Deployment notes & tips
-
-- **Model files**: keep `models/` in a secure, versioned artifact store. Use hashing to ensure integrity.
-- **Runtime**: ONNXRuntime and joblib are lightweight. CPU inference should be fast (ms to tens of ms per URL depending on batch).
-- **Scaling**: run the FastAPI app behind a production ASGI server (Uvicorn/Gunicorn or container orchestrator).
-- **Security**: never fetch or render remote URLs in the inference pipeline by default (this repo's default is URL-only). If you enable network checks, run them in sandboxed environments.
-- **Monitoring**: log model input distributions and prediction drift; periodically re-evaluate models.
-
----
-
-## Troubleshooting & FAQ
-
-**Q: Models don't load — errors at startup**
-A: Ensure the `models/` directory contains `lgb_calibrated.pkl` and `charcnn.onnx` (if used). The `app.inference_utils` module does best-effort loads; missing artifacts are logged and will error at predict-time.
-
-**Q: I get incorrect probabilities / miscalibration**
-A: Re-run calibration stage on a hold-out validation set. Check class imbalance and sampling.
-
-**Q: Can I use only the tabular model?**
-A: Yes — `predict_ensemble` accepts weights; set `weight_char=0.0` to use LightGBM only.
-
-**Q: Is this safe for production?**
-A: The project is designed to be production-friendly but requires standard production hardening: secrets, secure storage, monitoring, CI, and model governance.
-
----
-
-## Contribution & extending PhishX
-
-- Suggested extensions:
-  - Add domain age & WHOIS-based features (careful with privacy).
-  - Add URL semantic embeddings (BPE or subword tokenizers).
-  - Implement adversarial training and robustness checks.
-  - Continuous learning: daily retraining pipelines with careful monitoring.
-
-To contribute:
-
-1. Fork the project.
-2. Create a feature branch.
-3. Open PR with tests and rationale.
-4. Sign the CLA if required by your organization.
-
----
-
-## License & credits
-
-PhishX (this repository) is provided under the MIT License — adapt as needed for your use. Credit to original codebase (AI Phishing Detector) and contributors included in repository metadata.
-
----
-
-## Final notes (practical checklist)
-
-- [ ] Create virtualenv and install `app/requirements.txt`.
-- [ ] Place model artifacts (`lgb_calibrated.pkl`, `charcnn.onnx`) into `models/` or train using `src/train_models.py`.
-- [ ] Run `uvicorn app.main:app --reload` and test `/predict`.
-- [ ] Tune thresholds and weights for your production risk tolerance.
-
----
-
-### Appendix — quick reference commands
-
-Run server:
-```bash
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-Test URL:
-```bash
-python -c "from app.inference_utils import predict_ensemble; import pandas as pd; from src.feature_extraction import build_features_for_df; df=pd.Series(['http://example.com']); X,char,names=build_features_for_df(df.tolist()); print(predict_ensemble(X,char))"
-```
-
-Train (example):
-```bash
-python src/train_models.py --data data/raw/your_dataset.csv --out models/
-```
-
----
-
-If you want, I can:
-- produce a compact `README.md` zipped together with the server ready for GitHub, or
-- generate example notebooks demonstrating model explanations (SHAP) and deployment-ready Dockerfile.
+The code is under the [MIT licence](LICENSE).

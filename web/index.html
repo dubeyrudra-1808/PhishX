@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhishX: check a link for phishing</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>PhishX</h1>
+  <p class="lead">Paste a link to see whether its address looks like phishing. The link is never opened.</p>
+
+  <form id="form">
+    <label for="url">Link to check</label>
+    <div class="row">
+      <input id="url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+             maxlength="4096" placeholder="https://example.com/login" required>
+      <button id="submit">Check link</button>
+    </div>
+  </form>
+
+  <p id="status" role="status"></p>
+
+  <section id="result" aria-labelledby="verdict" hidden>
+    <h2 id="verdict" tabindex="-1"></h2>
+    <p id="advice"></p>
+    <p class="checked">Checked: <code id="checked"></code></p>
+    <h3>What moved the score</h3>
+    <ul id="reasons"></ul>
+  </section>
+
+  <footer>
+    PhishX reads only the address, so it can miss phishing on hacked or trusted sites.
+    When a message asks for a password or payment, type the site's address yourself.
+  </footer>
+</main>
+</body>
+</html>
